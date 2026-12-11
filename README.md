@@ -313,9 +313,33 @@ sessions, `session_version` revocation and permission registration, all built on
 hooks. See [Pointing it at your own provider](https://docs.wilsoon.dev/node-oidc-kit/core-concepts/your-own-provider)
 to write your own with `defineProfile()`.
 
-Profiles for other providers, starting with Keycloak, live in
+### Profiles for other providers
+
+Profiles for third-party providers live in
 [wilsoon-auth-providers-ext](https://github.com/Wilsoon7721/wilsoon-auth-providers-ext), one
-package per provider. Look there before writing your own, and send new ones there rather than here.
+package per provider. Each package's major version matches the auth-core major it supports.
+
+| Package                                                                                            | Provider           | What it adds                                                                |
+| -------------------------------------------------------------------------------------------------- | ------------------ | --------------------------------------------------------------------------- |
+| [`@wilsoon/auth-provider-keycloak`](https://www.npmjs.com/package/@wilsoon/auth-provider-keycloak) | Keycloak           | Realm and client roles, service account tokens, account console URL         |
+| [`@wilsoon/auth-provider-entra`](https://www.npmjs.com/package/@wilsoon/auth-provider-entra)       | Microsoft Entra ID | App roles, groups and overage, app-only tokens, multi-tenant apps           |
+| [`@wilsoon/auth-provider-okta`](https://www.npmjs.com/package/@wilsoon/auth-provider-okta)         | Okta               | Groups as roles, `cid` and `uid` matching, service app tokens               |
+| [`@wilsoon/auth-provider-auth0`](https://www.npmjs.com/package/@wilsoon/auth-provider-auth0)       | Auth0              | RBAC permissions, namespaced roles, Organizations, M2M tokens, `/v2/logout` |
+| [`@wilsoon/auth-provider-cognito`](https://www.npmjs.com/package/@wilsoon/auth-provider-cognito)   | Amazon Cognito     | User pool groups, access token verification, hosted UI logout               |
+
+```ts
+import { createAuthClient } from "@wilsoon/auth-core";
+import { keycloak, keycloakIssuer } from "@wilsoon/auth-provider-keycloak";
+
+const client = createAuthClient({
+  issuer: keycloakIssuer("https://sso.example.com", "acme"),
+  clientId,
+  profile: keycloak(),
+});
+```
+
+Some providers, such as Google, need no profile; the repo's README covers what to know about
+them. Look there before writing your own, and send new profiles there rather than here.
 
 ## Contributing
 
