@@ -339,7 +339,8 @@ const client = createAuthClient({
 ```
 
 Some providers, such as Google, need no profile; the repo's README covers what to know about
-them. Look there before writing your own, and send new profiles there rather than here.
+them. Each provider has a page in the [docs](https://docs.wilsoon.dev/node-oidc-kit/providers/overview).
+Look there before writing your own, and send new profiles there rather than here.
 
 ## Contributing
 

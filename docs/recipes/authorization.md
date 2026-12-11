@@ -10,12 +10,17 @@ Deciding what a verified user may do: roles, permissions and how they signed in.
 
 Providers put these in different places, so tell the client where to look:
 
-| Provider  | Config                                                      |
-| --------- | ----------------------------------------------------------- |
-| Auth0     | `permissionsClaim: "permissions"`                           |
-| Entra ID  | `rolesClaim: "roles"`                                       |
-| Keycloak  | `rolesClaim: "resource_access.<client-id>.roles"`           |
-| WilsoonID | `profile: wilsoon()`, which fills `permissions` and `roles` |
+| Provider       | Config                                                                      |
+| -------------- | --------------------------------------------------------------------------- |
+| Auth0          | `profile: auth0({ rolesClaim })`, or `permissionsClaim: "permissions"`      |
+| Amazon Cognito | `profile: cognito()`, or `rolesClaim: "cognito:groups"`                     |
+| Entra ID       | `profile: entra()`, or `rolesClaim: "roles"`                                |
+| Keycloak       | `profile: keycloak()`, or `rolesClaim: "resource_access.<client-id>.roles"` |
+| Okta           | `profile: okta()`, or `rolesClaim: "groups"`                                |
+| WilsoonID      | `profile: wilsoon()`, which fills `permissions` and `roles`                 |
+
+The profiles come from the [provider packages](/node-oidc-kit/providers/overview), and handle
+more than roles: machine tokens, issuers, and each provider's own quirks.
 
 A selector is a dot path or a function of the claims. Once set, verified users and access
 token claims carry `roles` and `permissions` as plain string arrays. Any value lands there:
