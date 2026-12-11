@@ -4,6 +4,36 @@ The three original packages (`@wilsoon/auth-core`, `@wilsoon/auth-react`,
 `@wilsoon/auth-next`) are versioned together. `@wilsoon/auth-machine` has no dependency on
 them and is versioned independently, starting at 0.x.
 
+## 3.2.0
+
+Profile hooks and fallbacks for the providers whose tokens bend the standards: Okta, Entra ID
+and Amazon Cognito. Everything is additive, and a client without a profile behaves exactly as
+before. `@wilsoon/auth-react` and `@wilsoon/auth-next` move to 3.2.0 with core and are
+otherwise unchanged.
+
+### Fixed - `@wilsoon/auth-core`
+
+- **`AccessTokenClaims.scopes` reads `scp`** when a token has no `scope` claim, as a string
+  or an array. Okta and Entra ID put scopes there, so `requiredScopes` always failed for them.
+  `scope` still wins when both are present.
+
+### Added - `@wilsoon/auth-core`
+
+- **`ProviderProfile.userIdOf(claims)`** names the user an access token belongs to, for a
+  provider whose access token `sub` is not the ID token's. Okta's is the user's login, with
+  the user ID in `uid`, so `resolveSession()` never added its roles.
+- **`ProviderProfile.accessTokenAudience(claims)`** reads the audience of an access token
+  that has no `aud` claim, such as Cognito's `client_id`. It is consulted only when `aud` is
+  absent, and the result must still match the pinned audience.
+- **`ProviderProfile.acceptIssuer(issuer, claims?)`** accepts an issuer other than the
+  advertised one, for a provider that gives each tenant its own, such as multi-tenant Entra
+  ID. It is called without claims for the discovery document and with the verified claims
+  for each token.
+- **Profile user fields are typed.** `ProviderProfile` takes a third type parameter for what
+  `mapUser` returns, and a client from `createAuthClient` returns those fields from
+  `verifyIdToken()`, `resolveSession()` and `handleCallback()`. The new `ProfileUserOf<P>`
+  type names them. The client is still assignable to `AuthClient`.
+
 ## 3.1.0
 
 One fix and one new profile hook, both in `@wilsoon/auth-core`. `@wilsoon/auth-react` and

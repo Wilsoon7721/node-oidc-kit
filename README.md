@@ -296,7 +296,7 @@ An allowlist is mandatory - without one a verifier can be talked into `alg: "non
 Some of what a real provider does is in no spec: an escalation API, shared platform
 sessions, a cookie-based session restore, legacy storage names. Those live in a **provider
 profile**, which core calls through a fixed set of hooks (`mapUser`, `isMachineToken`,
-`clientIdOf`, `restoreSession`, `resolveSharedSession`, `liveAccess`, storage names) and whose own
+`clientIdOf`, `userIdOf`, `accessTokenAudience`, `acceptIssuer`, `restoreSession`, `resolveSharedSession`, `liveAccess`, storage names) and whose own
 functions appear under `client.<name>`:
 
 ```ts
