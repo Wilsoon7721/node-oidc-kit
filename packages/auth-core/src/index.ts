@@ -4,7 +4,7 @@ import { AuthorizeDeviceOptions, DEVICE_GRANT_TYPE, DeviceAuthorization, DeviceA
 import { AuthError, AuthorizationDeniedError, AuthorizationExpiredError, AuthorizationResponseError, ClaimValidationError, DeviceFlowError, DiscoveryError, IssuerMismatchError, LogoutError, MachineTokenNotAllowedError, NonceMismatchError, NotAMachineTokenError, NoTokenError, StateMismatchError, StorageUnavailableError, TokenExchangeError, TokenRefreshError, TokenVerificationError, UserInfoError } from "./errors";
 import { CreateEscalationOptions, ESCALATION_TOKEN_TYPE, EscalationRequest, EscalationResult, ReauthorizeOptions, VerifiedEscalation } from "./escalation";
 import { decodeTokenPayloadUnsafe, RemoteKeySet, verifyCompactJwt } from "./jwt";
-import { LiveAccess, ProfileContext, ProfileExtensions, ProviderProfile } from "./profile";
+import { LiveAccess, ProfileContext, ProfileExtensions, ProfileUserOf, ProviderProfile } from "./profile";
 import { ACCESS_DENIED, AUTHORIZATION_PENDING, EXPIRED_TOKEN, PollStep, pollUntilResolved, SLOW_DOWN } from "./polling";
 import { AuthStorage, BrowserStorage, DEFAULT_STORAGE_PREFIX, isUsableStorage, StorageKeys, storageKeysFor, UnavailableStorage } from "./storage";
 import { AccessTokenClaims, AuthConfig, AuthenticatedUser, AuthorizeRequest, AuthorizeUrlOptions, CallbackResult, DiscoveryDocument, HandleCallbackOptions, IntrospectionResponse, MachineClient, PlatformSessionOptions, ProfileUser, SilentAuthorizeOptions, TokenResponse, TokenUse, UnverifiedUser, VerifyAccessTokenOptions, VerifyIdTokenOptions } from "./types";
@@ -70,6 +70,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const asString = (value: unknown): string | undefined => (typeof value === "string" && value.length > 0 ? value : undefined);
 
 const asStringArray = (value: unknown): string[] => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []);
+
+/** Granted scopes: the standard space-separated `scope`, else `scp`, which Okta and Entra ID use as an array or a string. */
+const readScopes = (claims: Readonly<Record<string, unknown>>): string[] => {
+  const value = asString(claims.scope) ?? claims.scp;
+  if (typeof value === "string") return value.split(/\s+/).filter(Boolean);
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string" && entry.length > 0) : [];
+};
 
 const asNumber = (value: unknown): number | undefined => {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -169,6 +176,7 @@ export class AuthClient {
         return (await verifyCompactJwt(this.keySet, token, {
           jwksUri: jwks_uri,
           issuer: await this.issuerCandidates(),
+          acceptIssuer: this.issuerHook(),
           audience: options.audience ?? this.config.clientId,
           clockTolerance: this.clockTolerance(),
           typ: options.typ,
@@ -284,7 +292,7 @@ export class AuthClient {
     }
 
     // Guard against an issuer the application did not choose: everything downstream - token validation included - trusts these endpoints.
-    if (!this.config.expectedIssuer && normalizeIssuer(document.issuer as string) !== normalizeIssuer(this.config.issuer)) {
+    if (!this.config.expectedIssuer && normalizeIssuer(document.issuer as string) !== normalizeIssuer(this.config.issuer) && this.profile?.acceptIssuer?.(document.issuer as string) !== true) {
       throw new IssuerMismatchError(this.config.issuer, document.issuer as string);
     }
 
@@ -293,6 +301,18 @@ export class AuthClient {
   }
 
   /** The `iss` values a token may carry, accepting an optional trailing slash. */
+  /** The profile's `acceptIssuer`, bound for token verification, or `undefined` so jose checks the issuer itself. */
+  private issuerHook(): ((issuer: string, claims: Readonly<Record<string, unknown>>) => boolean) | undefined {
+    const profile = this.profile;
+    return profile?.acceptIssuer ? (issuer, claims) => profile.acceptIssuer?.(issuer, claims) === true : undefined;
+  }
+
+  /** The profile's `accessTokenAudience`, bound for access token verification, or `undefined` so jose checks the audience itself. */
+  private audienceHook(): ((claims: Readonly<Record<string, unknown>>) => string | readonly string[] | undefined) | undefined {
+    const profile = this.profile;
+    return profile?.accessTokenAudience ? (claims) => profile.accessTokenAudience?.(claims) : undefined;
+  }
+
   private async issuerCandidates(): Promise<string[]> {
     const configured = this.config.expectedIssuer ?? (await this.getEndpoints()).issuer;
     const normalized = normalizeIssuer(configured);
@@ -399,7 +419,7 @@ export class AuthClient {
 
   /**
    * Adds the roles and permissions a session's own access token carries, since providers often put them only there.
-   * Only a token that verifies, was issued to this client (`client_id`, `azp` or the profile's `clientIdOf`) and has the same subject counts. Anything else leaves the user unchanged.
+   * Only a token that verifies, was issued to this client (`client_id`, `azp` or the profile's `clientIdOf`) and belongs to the same user (`sub` or the profile's `userIdOf`) counts. Anything else leaves the user unchanged.
    */
   private async withAccessTokenGrants(user: AuthenticatedUser, accessToken: string | undefined): Promise<AuthenticatedUser> {
     if (!asString(accessToken) || !this.apiAudience()) return user;
@@ -412,7 +432,8 @@ export class AuthClient {
       return user;
     }
 
-    if (claims.subject !== user.id || claims.clientId !== this.config.clientId) return user;
+    const userId = asString(this.profile?.userIdOf?.(claims.claims)) ?? claims.subject;
+    if (userId !== user.id || claims.clientId !== this.config.clientId) return user;
 
     return { ...user, roles: union(user.roles, claims.roles), permissions: union(user.permissions, claims.permissions), sid: user.sid ?? claims.sid };
   }
@@ -824,6 +845,7 @@ export class AuthClient {
     const claims = (await verifyCompactJwt(this.keySet, idToken, {
       jwksUri: jwks_uri,
       issuer: await this.issuerCandidates(),
+      acceptIssuer: this.issuerHook(),
       audience: this.config.clientId,
       clockTolerance: this.clockTolerance(),
     })) as Record<string, unknown>;
@@ -880,7 +902,9 @@ export class AuthClient {
     const claims = (await verifyCompactJwt(this.keySet, accessToken, {
       jwksUri: jwks_uri,
       issuer: await this.issuerCandidates(),
+      acceptIssuer: this.issuerHook(),
       audience,
+      audienceFallback: this.audienceHook(),
       clockTolerance: this.clockTolerance(),
     })) as Record<string, unknown>;
 
@@ -893,7 +917,7 @@ export class AuthClient {
     const expiresAt = asNumber(claims.exp);
     if (expiresAt === undefined) throw new ClaimValidationError("The access token is missing the `exp` claim.");
 
-    const scopes = (asString(claims.scope) || "").split(/\s+/).filter(Boolean);
+    const scopes = readScopes(claims);
     const missing = (options.requiredScopes || []).filter((scope) => !scopes.includes(scope));
     if (missing.length > 0) throw new ClaimValidationError(`The access token is missing required scope(s): ${missing.join(", ")}.`);
 
@@ -1407,8 +1431,18 @@ export class AuthClient {
  * await client.wilsoon.reauthorize(["passkey"]);
  * ```
  */
-export function createAuthClient<const P extends ProviderProfile<string, object> | undefined = undefined>(config: AuthConfig & { profile?: P }, storage?: AuthStorage): AuthClient & ProfileExtensions<P> {
-  return new AuthClient(config, storage) as AuthClient & ProfileExtensions<P>;
+export function createAuthClient<const P extends ProviderProfile<string, object> | undefined = undefined>(config: AuthConfig & { profile?: P }, storage?: AuthStorage): ProfileUserMethods<ProfileUserOf<P>> & AuthClient & ProfileExtensions<P> {
+  return new AuthClient(config, storage) as ProfileUserMethods<ProfileUserOf<P>> & AuthClient & ProfileExtensions<P>;
+}
+
+/**
+ * The methods that return a verified user, typed with the fields the profile's `mapUser` adds.
+ * Listed before `AuthClient` in `createAuthClient`'s return type, so these signatures win and the client stays assignable to `AuthClient`.
+ */
+export interface ProfileUserMethods<U> {
+  verifyIdToken(idToken: string, options?: VerifyIdTokenOptions): Promise<AuthenticatedUser & U>;
+  resolveSession(tokens: Partial<Pick<TokenResponse, "id_token" | "access_token">>, options?: PlatformSessionOptions): Promise<AuthenticatedUser & U>;
+  handleCallback(input: string | URL | URLSearchParams, options?: HandleCallbackOptions): Promise<Omit<CallbackResult, "user"> & { user: (AuthenticatedUser & U) | null }>;
 }
 
 export * from "./amr";

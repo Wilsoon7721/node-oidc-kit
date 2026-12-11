@@ -341,7 +341,7 @@ export interface AccessTokenClaims {
   tokenUse: TokenUse;
   /** The client the token was issued to: the profile's `clientIdOf`, then `client_id`, then `azp`. Absent when the token names none. */
   clientId?: string;
-  /** Granted scopes, split from the `scope` claim. */
+  /** Granted scopes, split from the `scope` claim, or read from `scp` (Okta, Entra ID) when there is no `scope`. */
   scopes: string[];
   /** Roles read through {@link AuthConfig.rolesClaim} or the profile. */
   roles: string[];

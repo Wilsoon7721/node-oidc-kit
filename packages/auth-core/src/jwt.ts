@@ -185,6 +185,27 @@ export interface VerifyJwtParams {
   clockTolerance: number;
   /** The `typ` header to require, when set. */
   typ?: string;
+  /** Accepts an `iss` outside {@link VerifyJwtParams.issuer}, for a provider that gives each tenant its own issuer. */
+  acceptIssuer?: (issuer: string, claims: Readonly<JWTPayload>) => boolean;
+  /** The audience of a token with no `aud` claim, such as Cognito's `client_id`. Consulted only when `aud` is absent. */
+  audienceFallback?: (claims: Readonly<JWTPayload>) => string | readonly string[] | undefined;
+}
+
+const listOf = (value: string | readonly string[] | undefined): readonly string[] => (value === undefined ? [] : typeof value === "string" ? [value] : value);
+
+/** The issuer and audience checks jose skips when a profile supplies a fallback for them. */
+function checkFallbackClaims(payload: JWTPayload, params: VerifyJwtParams): void {
+  if (params.acceptIssuer) {
+    const issuer = payload.iss;
+    if (typeof issuer !== "string" || !(listOf(params.issuer).includes(issuer) || params.acceptIssuer(issuer, Object.freeze({ ...payload })))) throw new TokenVerificationError('Token claim validation failed: unexpected "iss" claim value.');
+  }
+
+  if (params.audienceFallback) {
+    const present = payload.aud !== undefined;
+    const held = present ? listOf(payload.aud) : listOf(params.audienceFallback(Object.freeze({ ...payload })));
+    const accepted = listOf(params.audience);
+    if (!held.some((entry) => accepted.includes(entry))) throw new TokenVerificationError(`Token claim validation failed: ${present ? 'unexpected "aud" claim value' : 'missing required "aud" claim'}.`);
+  }
 }
 
 /**
@@ -200,28 +221,29 @@ export interface VerifyJwtParams {
 export async function verifyCompactJwt(keySet: RemoteKeySet, token: string, params: VerifyJwtParams): Promise<JWTPayload> {
   splitJwt(token);
 
+  // A profile fallback replaces jose's own check, which would refuse the token before the fallback could run.
   const options: JWTVerifyOptions = {
-    issuer: params.issuer,
-    audience: params.audience,
+    issuer: params.acceptIssuer ? undefined : params.issuer,
+    audience: params.audienceFallback ? undefined : params.audience,
     algorithms: [...ALLOWED_ALGORITHMS],
     clockTolerance: params.clockTolerance,
     requiredClaims: ["exp"],
     ...(params.typ ? { typ: params.typ } : {}),
   };
 
+  let payload: JWTPayload;
   try {
-    const { payload } = await jwtVerify(token, keySet.resolver(params.jwksUri), options);
-    return payload;
+    ({ payload } = await jwtVerify(token, keySet.resolver(params.jwksUri), options));
   } catch (error) {
     // A signature that does not verify against a cached key can also mean the provider rotated its key without changing the `kid`. Refetch once and retry.
-    if (isSignatureFailure(error) && keySet.invalidate()) {
-      try {
-        const { payload } = await jwtVerify(token, keySet.resolver(params.jwksUri), options);
-        return payload;
-      } catch (retryError) {
-        throw new TokenVerificationError(describe(retryError), { cause: retryError });
-      }
+    if (!(isSignatureFailure(error) && keySet.invalidate())) throw new TokenVerificationError(describe(error), { cause: error });
+    try {
+      ({ payload } = await jwtVerify(token, keySet.resolver(params.jwksUri), options));
+    } catch (retryError) {
+      throw new TokenVerificationError(describe(retryError), { cause: retryError });
     }
-    throw new TokenVerificationError(describe(error), { cause: error });
   }
+
+  checkFallbackClaims(payload, params);
+  return payload;
 }
