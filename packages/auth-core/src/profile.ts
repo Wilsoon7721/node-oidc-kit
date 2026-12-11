@@ -67,6 +67,8 @@ export interface ProviderProfile<Name extends string = string, Ext extends objec
   readonly apiAudience?: string;
   /** Adds provider-specific fields to a verified user. Identity fields (`id`, `issuer`, `audience`, `expiresAt`, `claims`, `source`) cannot be overridden. */
   mapUser?(claims: Readonly<Record<string, unknown>>): ProfileUserFields;
+  /** Reads the client an access token was issued to, for a provider that names it in neither `client_id` nor `azp`, such as Okta's `cid`. Wins over both when it returns a value. */
+  clientIdOf?(claims: Readonly<Record<string, unknown>>): string | undefined;
   /** Recognises the provider's machine tokens. A config `detectMachineToken` wins over this. */
   isMachineToken?(claims: Readonly<Record<string, unknown>>): boolean;
   /** A non-standard session restore, such as reading a provider cookie. Never throws; `null` means no session. */

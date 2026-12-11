@@ -4,6 +4,24 @@ The three original packages (`@wilsoon/auth-core`, `@wilsoon/auth-react`,
 `@wilsoon/auth-next`) are versioned together. `@wilsoon/auth-machine` has no dependency on
 them and is versioned independently, starting at 0.x.
 
+## 3.1.0
+
+One fix and one new profile hook, both in `@wilsoon/auth-core`. `@wilsoon/auth-react` and
+`@wilsoon/auth-next` move to 3.1.0 with it and are otherwise unchanged.
+
+### Fixed - `@wilsoon/auth-core`
+
+- **Access tokens that name their client in `azp` now count as this client's.**
+  `AccessTokenClaims.clientId` read only RFC 9068's `client_id`. Keycloak and Entra ID put
+  the client in OIDC's `azp` instead, so `resolveSession()` never added the roles and
+  permissions from their session access tokens. `clientId` now falls back to `azp` when
+  `client_id` is absent, and `client_id` still wins when both are present.
+
+### Added - `@wilsoon/auth-core`
+
+- **`ProviderProfile.clientIdOf(claims)`** names the client for a provider that uses neither
+  claim, such as Okta's `cid`. It wins over `client_id` and `azp` when it returns a value.
+
 ## 3.0.2
 
 Maintenance. No API or behaviour changes, and no change to any runtime dependency - `jose`

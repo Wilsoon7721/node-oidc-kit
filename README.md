@@ -296,7 +296,7 @@ An allowlist is mandatory - without one a verifier can be talked into `alg: "non
 Some of what a real provider does is in no spec: an escalation API, shared platform
 sessions, a cookie-based session restore, legacy storage names. Those live in a **provider
 profile**, which core calls through a fixed set of hooks (`mapUser`, `isMachineToken`,
-`restoreSession`, `resolveSharedSession`, `liveAccess`, storage names) and whose own
+`clientIdOf`, `restoreSession`, `resolveSharedSession`, `liveAccess`, storage names) and whose own
 functions appear under `client.<name>`:
 
 ```ts
@@ -313,9 +313,9 @@ sessions, `session_version` revocation and permission registration, all built on
 hooks. See [Pointing it at your own provider](https://docs.wilsoon.dev/node-oidc-kit/core-concepts/your-own-provider)
 to write your own with `defineProfile()`.
 
-Profiles for other providers live in
-[wilsoon-auth-providers](https://github.com/Wilsoon7721/wilsoon-auth-providers), one package
-per provider. Look there before writing your own, and send new ones there rather than here.
+Profiles for other providers, starting with Keycloak, live in
+[wilsoon-auth-providers-ext](https://github.com/Wilsoon7721/wilsoon-auth-providers-ext), one
+package per provider. Look there before writing your own, and send new ones there rather than here.
 
 ## Contributing
 

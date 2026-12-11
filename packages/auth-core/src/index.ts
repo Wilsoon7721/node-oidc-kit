@@ -383,6 +383,11 @@ export class AuthClient {
     return user;
   }
 
+  /** The client an access token was issued to: the profile's `clientIdOf`, then RFC 9068's `client_id`, then OIDC's `azp`, which Keycloak and Entra ID use instead. */
+  private accessTokenClientId(claims: Readonly<Record<string, unknown>>): string | undefined {
+    return asString(this.profile?.clientIdOf?.(claims)) ?? asString(claims.client_id) ?? asString(claims.azp);
+  }
+
   /** Roles and permissions for verified access token claims, read the same way as for a user. */
   private accessTokenGrants(claims: Readonly<Record<string, unknown>>): { roles: string[]; permissions: string[] } {
     const mapped = this.profile?.mapUser?.(claims) ?? {};
@@ -394,7 +399,7 @@ export class AuthClient {
 
   /**
    * Adds the roles and permissions a session's own access token carries, since providers often put them only there.
-   * Only a token that verifies, names this client as `client_id` and has the same subject counts. Anything else leaves the user unchanged.
+   * Only a token that verifies, was issued to this client (`client_id`, `azp` or the profile's `clientIdOf`) and has the same subject counts. Anything else leaves the user unchanged.
    */
   private async withAccessTokenGrants(user: AuthenticatedUser, accessToken: string | undefined): Promise<AuthenticatedUser> {
     if (!asString(accessToken) || !this.apiAudience()) return user;
@@ -899,7 +904,7 @@ export class AuthClient {
     return {
       subject,
       tokenUse,
-      clientId: asString(claims.client_id),
+      clientId: this.accessTokenClientId(frozen),
       scopes,
       roles: grants.roles,
       permissions: grants.permissions,
