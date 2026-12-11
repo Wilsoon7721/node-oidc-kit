@@ -17,9 +17,9 @@
       "pushedAt": "2026-10-27T04:16:16.812Z"
     },
     "core-concepts/your-own-provider": {
-      "hash": "bd50acb9a94e6282d9c00df89368f89831509fb83566b3da2c8d82ff959975d5",
-      "published": "bd50acb9a94e6282d9c00df89368f89831509fb83566b3da2c8d82ff959975d5",
-      "pushedAt": "2026-10-27T04:16:17.636Z"
+      "hash": "79ea287e87ca2fcdc98385857c6394e90ab55302021edb9b8639861c202d8776",
+      "published": "79ea287e87ca2fcdc98385857c6394e90ab55302021edb9b8639861c202d8776",
+      "pushedAt": "2026-12-11T20:11:52.744Z"
     },
     "getting-started/installation": {
       "hash": "4b6dd6fa54205cecfe2b36d01ceda598f40aa9cd8c150156e0b2bb442046a5c7",
@@ -57,9 +57,9 @@
       "pushedAt": "2026-10-27T04:16:20.194Z"
     },
     "recipes/authorization": {
-      "hash": "f93121f3d13b1551ce73e9817b5150fea4edd16f041e8f995b76badf6fc1174c",
-      "published": "f93121f3d13b1551ce73e9817b5150fea4edd16f041e8f995b76badf6fc1174c",
-      "pushedAt": "2026-10-27T04:16:22.816Z"
+      "hash": "ffdf3f95cc6303fc1469a6a1c69fa6ff6f00b072059ddfa4e6b89c13014ef939",
+      "published": "ffdf3f95cc6303fc1469a6a1c69fa6ff6f00b072059ddfa4e6b89c13014ef939",
+      "pushedAt": "2026-12-11T20:11:53.423Z"
     },
     "recipes/checklist": {
       "hash": "e371816ef6ae00318dbe64a627c75b531b49accb029dbfe548b97576de2a38a2",
@@ -95,6 +95,36 @@
       "hash": "7cdf45adef1debe5d730aa3c417df303b3a691eb0a7eaad368e2c54dfa59b023",
       "published": "7cdf45adef1debe5d730aa3c417df303b3a691eb0a7eaad368e2c54dfa59b023",
       "pushedAt": "2026-10-27T04:16:25.588Z"
+    },
+    "providers/auth0": {
+      "hash": "f7f6a9a3e84806f0572b0f398620890f18233f94c9e2dd7d65dbc650ca377c2f",
+      "published": "f7f6a9a3e84806f0572b0f398620890f18233f94c9e2dd7d65dbc650ca377c2f",
+      "pushedAt": "2026-12-11T20:11:52.862Z"
+    },
+    "providers/cognito": {
+      "hash": "b054eba7f408f167ad11d04c0b0b8114c0c2f7b7a314f9a7c7728c287d2cd318",
+      "published": "b054eba7f408f167ad11d04c0b0b8114c0c2f7b7a314f9a7c7728c287d2cd318",
+      "pushedAt": "2026-12-11T20:11:52.981Z"
+    },
+    "providers/entra": {
+      "hash": "926c43f956f10c366cac2ccd8bbda21ae16ce901f0837eb1e9a05f39ae716211",
+      "published": "926c43f956f10c366cac2ccd8bbda21ae16ce901f0837eb1e9a05f39ae716211",
+      "pushedAt": "2026-12-11T20:11:53.099Z"
+    },
+    "providers/keycloak": {
+      "hash": "123364065e8d6818032e99d83cb59ada1af62f2b37c678563f804e0dd8c70f81",
+      "published": "123364065e8d6818032e99d83cb59ada1af62f2b37c678563f804e0dd8c70f81",
+      "pushedAt": "2026-12-11T20:11:53.180Z"
+    },
+    "providers/okta": {
+      "hash": "2f576d10226694a8972d16b890908ee15429b4b0905aabec89b5d72bfe35d273",
+      "published": "2f576d10226694a8972d16b890908ee15429b4b0905aabec89b5d72bfe35d273",
+      "pushedAt": "2026-12-11T20:11:53.250Z"
+    },
+    "providers/overview": {
+      "hash": "2c3a798a9f7586d66bf3c596a80815bc00c813055b1c70d86157e1b96d9a78d3",
+      "published": "2c3a798a9f7586d66bf3c596a80815bc00c813055b1c70d86157e1b96d9a78d3",
+      "pushedAt": "2026-12-11T20:11:53.332Z"
     }
   }
 }

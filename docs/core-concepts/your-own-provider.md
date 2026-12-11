@@ -67,20 +67,26 @@ const client = createAuthClient({ ...config, profile: acme });
 await client.acme.revokeAllSessions("user-1");
 ```
 
-| Hook                   | What it does                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------- |
-| `mapUser`              | Adds fields to a verified user. Identity fields cannot be overridden            |
-| `isMachineToken`       | Recognises the provider's machine tokens                                        |
-| `storagePrefix`, `storageKeys` | Storage names                                                           |
-| `apiAudience`          | Default access token audience                                                   |
-| `restoreSession`       | A non-standard session restore, such as reading a provider cookie               |
-| `resolveSharedSession` | Resolves a session holding only another client's access token                   |
-| `liveAccess`           | Live access for a token; core falls back to plain introspection                 |
-| `extend`               | Functions exposed under `client.<name>`                                         |
+| Hook                           | What it does                                                                     |
+| ------------------------------ | -------------------------------------------------------------------------------- |
+| `mapUser`                      | Adds fields to a verified user. Identity fields cannot be overridden             |
+| `isMachineToken`               | Recognises the provider's machine tokens                                         |
+| `clientIdOf`                   | The client an access token was issued to, when it isn't `client_id` or `azp`     |
+| `userIdOf`                     | The user an access token belongs to, when its `sub` differs from the ID token's  |
+| `accessTokenAudience`          | The audience of an access token that has no `aud`                                |
+| `acceptIssuer`                 | Accepts issuers other than the configured one, such as a multi-tenant provider's |
+| `storagePrefix`, `storageKeys` | Storage names                                                                    |
+| `apiAudience`                  | Default access token audience                                                    |
+| `restoreSession`               | A non-standard session restore, such as reading a provider cookie                |
+| `resolveSharedSession`         | Resolves a session holding only another client's access token                    |
+| `liveAccess`                   | Live access for a token; core falls back to plain introspection                  |
+| `extend`                       | Functions exposed under `client.<name>`                                          |
 
 The WilsoonID profile, `@wilsoon/auth-provider-wilsoon`, is a complete example: escalation,
 shared platform sessions, `session_version` revocation and permission registration, all
-built on these hooks.
+built on these hooks. Before writing a profile for a third-party provider, check the
+[provider packages](/node-oidc-kit/providers/overview): Keycloak, Entra ID, Okta, Auth0 and
+Cognito are already covered.
 
 ## That's it!
 
