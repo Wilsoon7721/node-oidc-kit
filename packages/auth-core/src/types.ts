@@ -339,7 +339,7 @@ export interface AccessTokenClaims {
    * Decided by {@link AuthConfig.detectMachineToken}, then the profile's `isMachineToken`, then RFC 9068's `sub === client_id`; `'user'` otherwise.
    */
   tokenUse: TokenUse;
-  /** The client the token was issued to, when the provider includes it. */
+  /** The client the token was issued to: the profile's `clientIdOf`, then `client_id`, then `azp`. Absent when the token names none. */
   clientId?: string;
   /** Granted scopes, split from the `scope` claim. */
   scopes: string[];

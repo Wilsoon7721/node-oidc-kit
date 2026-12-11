@@ -91,6 +91,34 @@ describe('claim paths and guards', () => {
 
         expect(user.permissions).toEqual(['read:reports']);
     });
+
+    it('reads the client from azp when the access token has no client_id, as Keycloak and Entra ID issue them', async () => {
+        const client = new AuthClient(config({ rolesClaim: 'realm_access.roles' }), new MemoryStorage());
+        const accessToken = await idp.mintAccessToken({ client_id: undefined, azp: CLIENT_ID, realm_access: { roles: ['staff'] } });
+
+        expect((await client.verifyAccessToken(accessToken)).clientId).toBe(CLIENT_ID);
+        const user = await client.resolveSession({ id_token: await idp.mintIdToken(), access_token: accessToken });
+        expect(user.roles).toEqual(['staff']);
+    });
+
+    it('prefers client_id over azp, and merges nothing from a token issued to another client', async () => {
+        const client = new AuthClient(config({ rolesClaim: 'realm_access.roles' }), new MemoryStorage());
+        const accessToken = await idp.mintAccessToken({ client_id: 'someone-else', azp: CLIENT_ID, realm_access: { roles: ['staff'] } });
+
+        expect((await client.verifyAccessToken(accessToken)).clientId).toBe('someone-else');
+        const user = await client.resolveSession({ id_token: await idp.mintIdToken(), access_token: accessToken });
+        expect(user.roles).toEqual([]);
+    });
+
+    it("lets a profile's clientIdOf name the client, for providers such as Okta that use cid", async () => {
+        const okta = defineProfile({ name: 'okta-like', clientIdOf: (claims) => (typeof claims.cid === 'string' ? claims.cid : undefined) });
+        const client = new AuthClient(config({ rolesClaim: 'groups', profile: okta }), new MemoryStorage());
+        const accessToken = await idp.mintAccessToken({ client_id: undefined, cid: CLIENT_ID, groups: ['Everyone'] });
+
+        expect((await client.verifyAccessToken(accessToken)).clientId).toBe(CLIENT_ID);
+        const user = await client.resolveSession({ id_token: await idp.mintIdToken(), access_token: accessToken });
+        expect(user.roles).toEqual(['Everyone']);
+    });
 });
 
 describe('storage names', () => {
