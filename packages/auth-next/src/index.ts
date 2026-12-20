@@ -1,5 +1,5 @@
 export * from '@wilsoon/auth-react';
-export { createAuthMiddleware } from './middleware';
+export { carryAuthCookies, createAuthMiddleware } from './middleware';
 export type { AuthMiddlewareOptions } from './middleware';
 
 export { getSession, requireSession } from './server';

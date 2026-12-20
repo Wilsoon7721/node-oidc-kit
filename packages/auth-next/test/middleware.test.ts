@@ -1,8 +1,8 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_STORAGE_KEYS as STORAGE_KEYS, type AuthConfig } from '@wilsoon/auth-core';
 import { sharedSessions } from './shared-profile';
-import { createAuthMiddleware, type AuthMiddlewareOptions } from '../src/middleware';
+import { carryAuthCookies, createAuthMiddleware, type AuthMiddlewareOptions } from '../src/middleware';
 import { API_AUDIENCE, CLIENT_ID, startFakeIdp, unsignedToken, type FakeIdp } from '../../auth-core/test/fake-idp';
 
 let idp: FakeIdp;
@@ -243,6 +243,112 @@ describe('createAuthMiddleware', () => {
 
         expect(locationOf(response)?.pathname).toBe('/auth');
         expect(response.cookies.get(STORAGE_KEYS.tokens)).toBeUndefined();
+    });
+
+    describe('a rotated refresh token', () => {
+        /*
+          The provider spends the old refresh token the moment it rotates it. A response that
+          left the new one behind kept the browser on the spent token, and the next refresh past
+          the provider's grace window was read as theft and revoked the whole session.
+        */
+        const rotateTo = async (refreshToken: string, extra: Record<string, unknown> = {}) => {
+            const access = await idp.mintAccessToken();
+            idp.setTokenHandler(() => ({
+                body: { access_token: access, id_token: rotatedId, refresh_token: refreshToken, token_type: 'Bearer', expires_in: 3600, ...extra },
+            }));
+        };
+        const expiring = async (claims: Record<string, unknown> = {}) => requestWith({
+            access_token: await idp.mintAccessToken({}, { expiresInSeconds: 5 }),
+            id_token: await idp.mintIdToken(claims),
+            refresh_token: 'rt-1',
+        });
+        const written = (response: Response & { cookies: NextResponse['cookies'] }) => JSON.parse(response.cookies.get(STORAGE_KEYS.tokens)!.value);
+
+        it('is kept when a policy turns the user away', async () => {
+            await rotateTo('rt-2');
+
+            const response = await middlewareFor({ roles: ['nobody-has-this'], unauthorizedPath: '/unauthorized' })(await expiring());
+
+            expect(locationOf(response)?.pathname).toBe('/unauthorized');
+            expect(written(response).refresh_token).toBe('rt-2');
+        });
+
+        it('is kept when the provider cannot be asked whether the session stands', async () => {
+            await rotateTo('rt-2');
+            idp.setIntrospection({ error: 'server_error' }, { status: 500 });
+
+            try {
+                const response = await middlewareFor({ apiAudience: API_AUDIENCE, clientSecret: 'shh', enforce: 'live' })(await expiring());
+
+                expect(response.status).toBe(503);
+                expect(written(response).refresh_token).toBe('rt-2');
+            } finally {
+                idp.setIntrospection({ active: true, sub: 'user-1', role: 'admin', session_version: 3 });
+            }
+        });
+
+        it('is carried onto a response the app replaces the middleware\'s with', async () => {
+            await rotateTo('rt-2');
+
+            const denied = await middlewareFor({ roles: ['nobody-has-this'], unauthorizedPath: '/unauthorized' })(await expiring());
+            const replaced = carryAuthCookies(denied, NextResponse.json({ error: 'Forbidden' }, { status: 403 }));
+
+            expect(replaced.status).toBe(403);
+            expect(replaced.cookies.get(STORAGE_KEYS.tokens)?.httpOnly).toBe(true);
+            expect(written(replaced).refresh_token).toBe('rt-2');
+        });
+
+        it('is stored in the form cookieTokens gives it', async () => {
+            await rotateTo('rt-2');
+
+            const response = await middlewareFor({ cookieTokens: ({ id_token: _idToken, ...rest }) => rest, apiAudience: API_AUDIENCE })(await expiring());
+
+            expect(response.headers.get('location')).toBeNull();
+            expect(written(response).refresh_token).toBe('rt-2');
+            expect(written(response).id_token).toBeUndefined();
+        });
+    });
+
+    describe('refreshOn: "navigation-only"', () => {
+        const fetchWith = async (expiresInSeconds: number) => {
+            const request = requestWith({
+                access_token: await idp.mintAccessToken({}, { expiresInSeconds }),
+                id_token: await idp.mintIdToken(),
+                refresh_token: 'rt-1',
+            });
+            request.headers.set('sec-fetch-mode', 'cors');
+            return request;
+        };
+
+        it('lets a fetch through on a token about to expire without refreshing it', async () => {
+            const before = idp.tokenRequests.length;
+
+            const response = await middlewareFor({ refreshOn: 'navigation-only' })(await fetchWith(5));
+
+            expect(response.headers.get('location')).toBeNull();
+            expect(idp.tokenRequests.length).toBe(before);
+        });
+
+        it('turns away a fetch on an expired token without refreshing or clearing the cookie', async () => {
+            const before = idp.tokenRequests.length;
+
+            const response = await middlewareFor({ refreshOn: 'navigation-only' })(await fetchWith(-5));
+
+            expect(locationOf(response)?.pathname).toBe('/auth');
+            expect(idp.tokenRequests.length).toBe(before);
+            expect(response.cookies.get(STORAGE_KEYS.tokens)).toBeUndefined();
+        });
+
+        it('still refreshes on a navigation', async () => {
+            const access = await idp.mintAccessToken();
+            idp.setTokenHandler(() => ({ body: { access_token: access, id_token: rotatedId, refresh_token: 'rt-2', token_type: 'Bearer', expires_in: 3600 } }));
+
+            const navigation = await fetchWith(-5);
+            navigation.headers.set('sec-fetch-mode', 'navigate');
+            const response = await middlewareFor({ refreshOn: 'navigation-only' })(navigation);
+
+            expect(JSON.parse(response.cookies.get(STORAGE_KEYS.tokens)!.value).refresh_token).toBe('rt-2');
+        });
     });
 
     it('enforces a role policy', async () => {

@@ -4,6 +4,27 @@ The three original packages (`@wilsoon/auth-core`, `@wilsoon/auth-react`,
 `@wilsoon/auth-next`) are versioned together. `@wilsoon/auth-machine` has no dependency on
 them and is versioned independently, starting at 0.x.
 
+## Unreleased
+
+Fixes sessions that `@wilsoon/auth-next` lost after a successful refresh. With a provider that
+detects refresh token reuse, the browser's next refresh then revoked the session. Only
+`@wilsoon/auth-next` changes.
+
+### Fixed - `@wilsoon/auth-next`
+
+- **The middleware keeps a rotated refresh token on every response but a sign-out.** A
+  roles, permissions or `amr` redirect and the `enforce: "live"` 503 used to drop it, leaving
+  the browser on a refresh token the provider had already spent.
+
+### Added - `@wilsoon/auth-next`
+
+- **`carryAuthCookies(from, to)`** copies the cookies the middleware set onto a response that
+  replaces its own, such as a rewrite or a JSON 401.
+- **`refreshOn: "navigation-only"`** never refreshes on a fetch. A fetch whose access token
+  has expired is turned away with the cookie left alone, and the next navigation refreshes.
+- **`cookieTokens`** sets what a refreshed token response is stored as, for example without
+  its `id_token`. The default still stores the whole response.
+
 ## 3.2.0
 
 Profile hooks and fallbacks for the providers whose tokens bend the standards: Okta, Entra ID
