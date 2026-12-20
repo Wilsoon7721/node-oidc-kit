@@ -4,11 +4,18 @@ The three original packages (`@wilsoon/auth-core`, `@wilsoon/auth-react`,
 `@wilsoon/auth-next`) are versioned together. `@wilsoon/auth-machine` has no dependency on
 them and is versioned independently, starting at 0.x.
 
-## Unreleased
+## 3.3.0
 
 Fixes sessions that `@wilsoon/auth-next` lost after a successful refresh. With a provider that
-detects refresh token reuse, the browser's next refresh then revoked the session. Only
-`@wilsoon/auth-next` changes.
+detects refresh token reuse, the browser's next refresh then revoked the session.
+`@wilsoon/auth-core` and `@wilsoon/auth-react` move to 3.3.0 with it and are otherwise
+unchanged.
+
+### Security
+
+- **`semver` is overridden to 7.8.6** for GHSA-rfgr-cjwv-66j6, a ReDoS in range parsing. It
+  only reached the repository through the typescript-eslint dev tooling; none of the
+  published packages depend on it.
 
 ### Fixed - `@wilsoon/auth-next`
 
