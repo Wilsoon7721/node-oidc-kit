@@ -11,8 +11,7 @@ export interface AuthMiddlewareOptions extends AuthConfig {
   /** Where authenticated-but-unauthorized users are sent (default `loginPath`). */
   unauthorizedPath?: string;
   /**
-   * Verify the ID token's signature, issuer, audience and expiry before letting the
-   * request through (default true).
+   * Verify the ID token's signature, issuer, audience and expiry before letting the request through (default: true).
    */
   verify?: boolean;
   /** Let through only users holding **any** of these roles. Requires verification. */
@@ -20,8 +19,8 @@ export interface AuthMiddlewareOptions extends AuthConfig {
   /** Let through only users holding **every** one of these permissions, e.g. `["games_portal.access"]`. Requires verification. */
   permissions?: string[];
   /**
-   * `"live"` asks the provider on every request whether the session still stands, signing the user out when it does not and guarding `permissions` on what the user holds now (default `"token"`).
-   * Without it, a revoked permission lands at the next refresh. Needs a `clientSecret`, since it uses introspection.
+   * `"live"` asks the provider on every request whether the session is still valid, signing the user out when it does not and guarding `permissions` on what the user holds now (default `"token"`).
+   * Without it, a revoked permission lands at the next refresh. This requires a `clientSecret` since it uses introspection.
    */
   enforce?: "token" | "live";
   /**
@@ -51,8 +50,29 @@ export interface AuthMiddlewareOptions extends AuthConfig {
   refreshThresholdSeconds?: number;
   /**
    * Which requests may refresh (default `"navigation"`).
+   *
+   * `"navigation"` also lets any request refresh once the token is within 30 seconds of expiry. `"navigation-only"` never refreshes on a fetch and turns away one whose token has expired, leaving the cookie for the next navigation.
    */
-  refreshOn?: "navigation" | "request";
+  refreshOn?: "navigation" | "navigation-only" | "request";
+  /**
+   * What a refreshed token response is stored as, e.g. without its `id_token` to keep the cookie small (default: the whole response).
+   * The session is verified on what this returns, so it has to keep whatever verification needs.
+   */
+  cookieTokens?: (tokens: TokenResponse) => TokenResponse;
+}
+
+/**
+ * Copies the cookies the auth middleware set onto another response, and returns that response.
+ * Use it when replacing the middleware's response (a rewrite, a JSON error), or a token it just rotated is lost and the next refresh replays a spent one.
+ *
+ * ```ts
+ * const response = await auth(request);
+ * if (response.status === 307) return carryAuthCookies(response, NextResponse.json({ error: 'Unauthorized' }, { status: 401 }));
+ * ```
+ */
+export function carryAuthCookies<T extends NextResponse>(from: NextResponse, to: T): T {
+  for (const cookie of from.cookies.getAll()) to.cookies.set(cookie);
+  return to;
 }
 
 /**
@@ -92,6 +112,7 @@ class RequestCookieStorage implements AuthStorage {
  *
  * Refreshes are attempted `refreshThresholdSeconds` before expiry and, by default, only on navigations - one per page load rather than one per parallel fetch, all of them presenting the same single-use refresh token.
  * A refresh that fails while the access token is still valid is ignored. One that fails on a spent token signs out on a navigation, but only turns a fetch away, leaving the cookie for a parallel request that may have rotated it.
+ * Every response but a sign-out carries the rotated cookie; when replacing the response, copy it over with {@link carryAuthCookies}.
  *
  * Scope it with a `config.matcher` as usual - it runs on every matched request, and verification is not free even with the JWKS cached.
  *
@@ -126,8 +147,28 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
       return url;
     };
 
+    /*
+      The rotated tokens, once a refresh has spent the old refresh token. Every response that
+      does not end the session has to carry them: one that drops them leaves the browser holding
+      the spent token, and the provider reads its next refresh as theft and revokes the session.
+    */
+    let rotatedCookie: string | null = null;
+    const keep = <T extends NextResponse>(response: T): T => {
+      if (rotatedCookie !== null) {
+        response.cookies.set(cookieName, rotatedCookie, {
+          path: "/",
+          maxAge: options.cookieMaxAgeSeconds ?? 31536000,
+          sameSite: "lax",
+          secure: true,
+          httpOnly: true,
+          domain: options.cookieDomain,
+        });
+      }
+      return response;
+    };
+
     // The provider could not be asked. Failing closed without clearing the cookie keeps an outage from signing everyone out.
-    const unavailable = () => new NextResponse("Could not confirm access with the identity provider.", { status: 503, headers: { "Retry-After": "5" } });
+    const unavailable = () => keep(new NextResponse("Could not confirm access with the identity provider.", { status: 503, headers: { "Retry-After": "5" } }));
 
     /** `enforce: "live"`: the provider's answer, or a response to return when there is none to go on. */
     const askLive = async (): Promise<LiveAccess | NextResponse> => {
@@ -165,14 +206,20 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
       return request.cookies.has(cookieName) ? signOut(loginPath) : NextResponse.redirect(redirectTo(loginPath));
     }
 
-    let response: NextResponse | null = null;
     let current: TokenResponse = tokens;
 
     const spent = sharedClient.isTokenNearExpiry(tokens.access_token, Math.min(refreshThreshold, REFRESH_FLOOR_SECONDS));
     const nearExpiry = spent || sharedClient.isTokenNearExpiry(tokens.access_token, refreshThreshold);
     const isNavigation = request.headers.get("sec-fetch-mode") === "navigate" || (request.headers.get("accept") ?? "").includes("text/html");
 
-    if (nearExpiry && (spent || refreshOn === "request" || isNavigation)) {
+    // A fetch with an expired token and no right to refresh it. Turned away, not signed out: the next navigation refreshes.
+    if (refreshOn === "navigation-only" && !isNavigation && tokens.refresh_token && sharedClient.isTokenNearExpiry(tokens.access_token, 0)) {
+      return NextResponse.redirect(redirectTo(loginPath));
+    }
+
+    const mayRefresh = refreshOn === "request" || isNavigation || (spent && refreshOn === "navigation");
+
+    if (nearExpiry && mayRefresh) {
       if (!tokens.refresh_token) {
         // Nothing to renew with. Sitting on a still-valid token is fine, a spent one is not.
         if (spent) return signOut(loginPath);
@@ -191,17 +238,8 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
         }
 
         if (rotated) {
-          current = rotated;
-
-          response = NextResponse.next();
-          response.cookies.set(cookieName, JSON.stringify(current), {
-            path: "/",
-            maxAge: options.cookieMaxAgeSeconds ?? 31536000,
-            sameSite: "lax",
-            secure: true,
-            httpOnly: true,
-            domain: options.cookieDomain,
-          });
+          current = options.cookieTokens ? options.cookieTokens(rotated) : rotated;
+          rotatedCookie = JSON.stringify(current);
         }
       }
     }
@@ -222,15 +260,16 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
             access = answer;
           }
 
+          // A refused policy keeps the session, and with it any tokens rotated on the way here.
           if (options.roles && !hasRole(user, options.roles)) {
-            return NextResponse.redirect(redirectTo(unauthorizedPath));
+            return keep(NextResponse.redirect(redirectTo(unauthorizedPath)));
           }
           // The live answer replaces the token's snapshot when the provider gave one.
           if (options.permissions && !hasPermission({ permissions: access?.permissions ?? user.permissions }, options.permissions)) {
-            return NextResponse.redirect(redirectTo(unauthorizedPath));
+            return keep(NextResponse.redirect(redirectTo(unauthorizedPath)));
           }
           if (options.amr && !satisfiesAmr(user, options.amr)) {
-            return NextResponse.redirect(redirectTo(unauthorizedPath));
+            return keep(NextResponse.redirect(redirectTo(unauthorizedPath)));
           }
         } else if (current.id_token && isAddressedTo(current.id_token, options.clientId)) {
           await sharedClient.verifyIdToken(current.id_token);
@@ -250,6 +289,6 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
       }
     }
 
-    return response ?? NextResponse.next();
+    return keep(NextResponse.next());
   };
 }

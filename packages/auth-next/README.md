@@ -63,6 +63,8 @@ The middleware verifies the session, refreshes an access token that is near expi
 
 A refresh token is single-use where the provider rotates it, so a page load that sends ten requests through the middleware with one cookie must not send ten refreshes: nine of them present a token that has just been rotated away, and a provider that reads that as theft revokes the session. Refreshes therefore start `refreshThresholdSeconds` before expiry (default 300) and only on navigations, which is one request per page load. Set `refreshOn: "request"` to refresh from any request instead. A token with nothing left refreshes whatever the setting, so an app that only ever sends fetches still renews, and a refresh that fails while the access token is still valid leaves the session alone for a later request to retry. Once the token is spent, a failed refresh signs out on a navigation but only turns a fetch away, leaving the cookie for a request beside it that may have rotated it successfully.
 
+Every response the middleware returns, except a sign-out, carries the rotated tokens. If your own middleware replaces that response (a rewrite, a JSON error), pass it through `carryAuthCookies(response, replacement)`, or the browser keeps a refresh token the provider has already spent. `refreshOn: "navigation-only"` keeps fetches from refreshing at all, and `cookieTokens` sets what a refreshed response is stored as.
+
 ### 2. Accessing Session in Server Components
 
 ```tsx

@@ -131,6 +131,32 @@ A session that cannot be verified is cleared and redirected rather than looped.
 checks `permissions` against what the user holds right now. It needs a `clientSecret`. If the
 provider cannot be reached it answers 503 and keeps the cookie, so an outage signs nobody out.
 
+### Keeping a rotated refresh token
+
+A refresh spends the old refresh token at the provider before the browser has the new one. If
+the response carrying it never lands, the browser keeps the spent token, and its next refresh
+looks like theft to a provider that detects reuse, which revokes the session. Three things
+keep that from happening:
+
+- Every response the middleware returns, except a sign-out, carries the rotated cookie.
+- If your middleware replaces that response (a rewrite, a JSON 401), copy the cookie across
+  with `carryAuthCookies`:
+
+  ```ts
+  const response = await auth(request);
+  if (response.status === 307 && request.nextUrl.pathname.startsWith("/api/"))
+    return carryAuthCookies(response, NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
+  ```
+
+- `refreshOn: "navigation-only"` stops fetches from refreshing at all. A background poll that
+  fires as the token expires, from a tab being closed, is the request most likely to lose its
+  response. With it, a fetch whose token has expired is turned away with the cookie left
+  alone, and the next navigation refreshes.
+
+`cookieTokens` sets what a refreshed token response is stored as, for example without its
+`id_token` when the cookie would otherwise outgrow the browser's 4096-byte limit. Store the
+same form at sign-in, since the session is verified on what the cookie holds.
+
 ## Server Components and Route Handlers
 
 ```tsx
