@@ -53,6 +53,12 @@ if (access.permissions && !access.permissions.includes("billing.write")) return 
 otherwise. An absent `permissions` means the provider did not say, not that nothing is held.
 This costs a network call, so put it on privileged actions rather than every request.
 
+## Tokens bound to a key
+
+`verifyAccessToken()` refuses a DPoP-bound token, because it cannot see the proof. Use
+`client.verifyRequest(request)` to accept both kinds. See
+[Key-bound tokens](/node-oidc-kit/flows/dpop).
+
 ## Callers with no user
 
 A `client_credentials` token verifies like a user token, but its `sub` is a `client_id`, so

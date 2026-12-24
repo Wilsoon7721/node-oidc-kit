@@ -4,6 +4,30 @@ The three original packages (`@wilsoon/auth-core`, `@wilsoon/auth-react`,
 `@wilsoon/auth-next`) are versioned together. `@wilsoon/auth-machine` has no dependency on
 them and is versioned independently, starting at 0.x.
 
+## 3.4.0
+
+DPoP (RFC 9449): tokens bound to a key the client holds. Off unless `dpop` is configured, so
+existing apps get the same bearer tokens as before.
+
+### Added - `@wilsoon/auth-core`
+
+- **`dpop` on `AuthConfig`** sends a proof with code exchanges, refreshes and device logins.
+- **`fetchWithToken()`** calls an API with a bound or a bearer token.
+- **`verifyRequest()`** verifies the token on an incoming request, with its proof when it is bound.
+- **`generateDpopKey`, `exportDpopKey`, `importDpopKey`, `createDpopProof`, `verifyDpopProof`** and
+  `DpopError`.
+
+### Changed - `@wilsoon/auth-core`
+
+- **`verifyAccessToken()` refuses a token that carries `cnf.jkt`** unless its proof is passed too.
+  It used to accept one as a bearer token. Tokens without `cnf.jkt` are unaffected. An API whose
+  callers may use DPoP should move to `verifyRequest()`; `allowUnprovenDpop` restores the old
+  behaviour for a token that was not presented by a caller, such as an app's own session.
+
+### Added - `@wilsoon/auth-react`
+
+- **`dpop` on `AuthProvider`**, as on `AuthConfig`.
+
 ## 3.3.0
 
 Fixes sessions that `@wilsoon/auth-next` lost after a successful refresh. With a provider that

@@ -32,7 +32,7 @@ const identityOf = (value: unknown): string | number => {
  * Returns a client for this configuration, reused across requests.
  *
  * Verification fetches the provider's JWKS and caches the keys *inside* the client, so a fresh client per request would refetch the key set on every render.
- * The key covers every field that changes behaviour, including a fingerprint of the client secret and the identity of the profile and claim selectors; `resolveSessionVersion` is excluded because it never affects verification.
+ * The key covers every field that changes behaviour, including a fingerprint of the client secret and the identity of the profile, claim selectors and DPoP key; `resolveSessionVersion` is excluded because it never affects verification.
  *
  * @param config The application's authentication configuration.
  * @returns A client for that exact configuration, with the profile's extensions attached.
@@ -54,6 +54,7 @@ export function getCachedClient(config: AuthConfig): AuthClient {
         identityOf(config.rolesClaim),
         identityOf(config.permissionsClaim),
         identityOf(config.detectMachineToken),
+        config.dpop === true ? 'dpop' : identityOf(config.dpop),
     ]));
 
     const existing = clients.get(key);

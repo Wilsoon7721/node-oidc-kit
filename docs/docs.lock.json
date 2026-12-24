@@ -17,9 +17,9 @@
       "pushedAt": "2026-10-27T04:16:16.812Z"
     },
     "core-concepts/your-own-provider": {
-      "hash": "79ea287e87ca2fcdc98385857c6394e90ab55302021edb9b8639861c202d8776",
-      "published": "79ea287e87ca2fcdc98385857c6394e90ab55302021edb9b8639861c202d8776",
-      "pushedAt": "2026-12-11T20:11:52.744Z"
+      "hash": "c54dedc056ce700ddfa54623f7825f05f8731c3d6c42392504b96509a61e6d81",
+      "published": "c54dedc056ce700ddfa54623f7825f05f8731c3d6c42392504b96509a61e6d81",
+      "pushedAt": "2026-12-24T07:43:13.789Z"
     },
     "getting-started/installation": {
       "hash": "4b6dd6fa54205cecfe2b36d01ceda598f40aa9cd8c150156e0b2bb442046a5c7",
@@ -57,9 +57,9 @@
       "pushedAt": "2026-10-27T04:16:20.194Z"
     },
     "recipes/authorization": {
-      "hash": "ffdf3f95cc6303fc1469a6a1c69fa6ff6f00b072059ddfa4e6b89c13014ef939",
-      "published": "ffdf3f95cc6303fc1469a6a1c69fa6ff6f00b072059ddfa4e6b89c13014ef939",
-      "pushedAt": "2026-12-11T20:11:53.423Z"
+      "hash": "72bb3ef65ab4061db2604a461c9170921bbababd0fc4f1ef64efb15075c87695",
+      "published": "72bb3ef65ab4061db2604a461c9170921bbababd0fc4f1ef64efb15075c87695",
+      "pushedAt": "2026-12-24T07:43:14.976Z"
     },
     "recipes/checklist": {
       "hash": "e371816ef6ae00318dbe64a627c75b531b49accb029dbfe548b97576de2a38a2",
@@ -72,9 +72,9 @@
       "pushedAt": "2026-10-12T20:03:03.795Z"
     },
     "recipes/nextjs": {
-      "hash": "88ef8e59931febffee7e7d8de231bbce2320de1a7d139b41df2c363ba7471b4a",
-      "published": "88ef8e59931febffee7e7d8de231bbce2320de1a7d139b41df2c363ba7471b4a",
-      "pushedAt": "2026-10-27T04:16:23.317Z"
+      "hash": "f6ecdbf01acf5666dfb1d7a10434cc44e215064dc86f830c6d62c044572b9138",
+      "published": "f6ecdbf01acf5666dfb1d7a10434cc44e215064dc86f830c6d62c044572b9138",
+      "pushedAt": "2026-12-24T07:43:15.098Z"
     },
     "recipes/other-frameworks": {
       "hash": "d117c436319f515aa47ecf207d07f7339a831c256a405647b178ff43351b1a1c",
@@ -87,9 +87,9 @@
       "pushedAt": "2026-10-27T04:16:24.454Z"
     },
     "recipes/resource-server": {
-      "hash": "5af60c9ee2e09e0a998bb63643f8d9ac8bd9039311eb6d7d84b7f3a36956d6af",
-      "published": "5af60c9ee2e09e0a998bb63643f8d9ac8bd9039311eb6d7d84b7f3a36956d6af",
-      "pushedAt": "2026-10-27T04:16:25.102Z"
+      "hash": "73dddfb3e6ffdc6f6c60af3e65c6c6072445e18eb2fbd135704fd944aebf15ef",
+      "published": "73dddfb3e6ffdc6f6c60af3e65c6c6072445e18eb2fbd135704fd944aebf15ef",
+      "pushedAt": "2026-12-24T07:43:15.204Z"
     },
     "recipes/troubleshooting": {
       "hash": "7cdf45adef1debe5d730aa3c417df303b3a691eb0a7eaad368e2c54dfa59b023",
@@ -97,34 +97,39 @@
       "pushedAt": "2026-10-27T04:16:25.588Z"
     },
     "providers/auth0": {
-      "hash": "f7f6a9a3e84806f0572b0f398620890f18233f94c9e2dd7d65dbc650ca377c2f",
-      "published": "f7f6a9a3e84806f0572b0f398620890f18233f94c9e2dd7d65dbc650ca377c2f",
-      "pushedAt": "2026-12-11T20:11:52.862Z"
+      "hash": "4aec65c510ac4a92cfa2a659bc3716f782901d8090ba03ecb86d77976b5508fd",
+      "published": "4aec65c510ac4a92cfa2a659bc3716f782901d8090ba03ecb86d77976b5508fd",
+      "pushedAt": "2026-12-24T07:43:14.147Z"
     },
     "providers/cognito": {
-      "hash": "b054eba7f408f167ad11d04c0b0b8114c0c2f7b7a314f9a7c7728c287d2cd318",
-      "published": "b054eba7f408f167ad11d04c0b0b8114c0c2f7b7a314f9a7c7728c287d2cd318",
-      "pushedAt": "2026-12-11T20:11:52.981Z"
+      "hash": "06571fb0656858ce8a5772a7365bc49d2f5b4dad9e5059390c82614d23f46a7c",
+      "published": "06571fb0656858ce8a5772a7365bc49d2f5b4dad9e5059390c82614d23f46a7c",
+      "pushedAt": "2026-12-24T07:43:14.310Z"
     },
     "providers/entra": {
-      "hash": "926c43f956f10c366cac2ccd8bbda21ae16ce901f0837eb1e9a05f39ae716211",
-      "published": "926c43f956f10c366cac2ccd8bbda21ae16ce901f0837eb1e9a05f39ae716211",
-      "pushedAt": "2026-12-11T20:11:53.099Z"
+      "hash": "466bb0c23f7f94136d1a8d9eaa683631be17c55311ad7a85594564d8b8261329",
+      "published": "466bb0c23f7f94136d1a8d9eaa683631be17c55311ad7a85594564d8b8261329",
+      "pushedAt": "2026-12-24T07:43:14.440Z"
     },
     "providers/keycloak": {
-      "hash": "123364065e8d6818032e99d83cb59ada1af62f2b37c678563f804e0dd8c70f81",
-      "published": "123364065e8d6818032e99d83cb59ada1af62f2b37c678563f804e0dd8c70f81",
-      "pushedAt": "2026-12-11T20:11:53.180Z"
+      "hash": "88bf6a91748f80aa5bf0e4c67766ef0fb00bedc027ef9dc6a5d51e302ab581ee",
+      "published": "88bf6a91748f80aa5bf0e4c67766ef0fb00bedc027ef9dc6a5d51e302ab581ee",
+      "pushedAt": "2026-12-24T07:43:14.596Z"
     },
     "providers/okta": {
-      "hash": "2f576d10226694a8972d16b890908ee15429b4b0905aabec89b5d72bfe35d273",
-      "published": "2f576d10226694a8972d16b890908ee15429b4b0905aabec89b5d72bfe35d273",
-      "pushedAt": "2026-12-11T20:11:53.250Z"
+      "hash": "64d8d2c052a51acf55f7e1cf99c7106a0f436aacbef3b4fac27eed3910049bc5",
+      "published": "64d8d2c052a51acf55f7e1cf99c7106a0f436aacbef3b4fac27eed3910049bc5",
+      "pushedAt": "2026-12-24T07:43:14.736Z"
     },
     "providers/overview": {
-      "hash": "2c3a798a9f7586d66bf3c596a80815bc00c813055b1c70d86157e1b96d9a78d3",
-      "published": "2c3a798a9f7586d66bf3c596a80815bc00c813055b1c70d86157e1b96d9a78d3",
-      "pushedAt": "2026-12-11T20:11:53.332Z"
+      "hash": "2cc3f7ea4d85a1049df19d10c9849ddb0d1798399d46494b03d9ae389c1717d5",
+      "published": "2cc3f7ea4d85a1049df19d10c9849ddb0d1798399d46494b03d9ae389c1717d5",
+      "pushedAt": "2026-12-24T07:43:14.870Z"
+    },
+    "flows/dpop": {
+      "hash": "a2ca17081dcd524e0b4626d5ecc1119a6f85a278616d0a3cb48108cdfeac9e0a",
+      "published": "a2ca17081dcd524e0b4626d5ecc1119a6f85a278616d0a3cb48108cdfeac9e0a",
+      "pushedAt": "2026-12-24T07:43:13.950Z"
     }
   }
 }

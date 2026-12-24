@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 
@@ -14,6 +14,7 @@ type KeyPair = Awaited<ReturnType<typeof generateKeyPair>>;
 export interface TokenEndpointResult {
     status?: number;
     body: unknown;
+    headers?: Record<string, string>;
 }
 
 /**
@@ -31,8 +32,12 @@ export interface FakeIdp {
     tokenRequests: URLSearchParams[];
     /** Number of times the token endpoint has been called. */
     tokenHits: number;
-    setTokenHandler(handler: ((params: URLSearchParams) => Promise<TokenEndpointResult> | TokenEndpointResult) | null): void;
+    setTokenHandler(handler: ((params: URLSearchParams, headers: IncomingHttpHeaders) => Promise<TokenEndpointResult> | TokenEndpointResult) | null): void;
     setUserinfo(body: unknown, status?: number): void;
+    /** Headers of the latest userinfo request. */
+    userinfoHeaders: IncomingHttpHeaders;
+    /** The DPoP algorithms discovery advertises, or null for a provider without DPoP. */
+    setDpopAlgorithms(value: string[] | null): void;
     /** Makes the discovery document advertise an issuer other than its own URL. */
     setAdvertisedIssuer(value: string | null): void;
     /** Overrides the introspection response, or drops the endpoint from discovery. */
@@ -104,9 +109,11 @@ export async function startFakeIdp(): Promise<FakeIdp> {
         jwksHits: 0,
         tokenHits: 0,
         tokenRequests: [] as URLSearchParams[],
-        tokenHandler: null as null | ((params: URLSearchParams) => Promise<TokenEndpointResult> | TokenEndpointResult),
+        tokenHandler: null as null | ((params: URLSearchParams, headers: IncomingHttpHeaders) => Promise<TokenEndpointResult> | TokenEndpointResult),
         userinfo: { sub: 'user-1', name: 'Ada Lovelace', email: 'ada@example.com', email_verified: true } as unknown,
         userinfoStatus: 200,
+        userinfoHeaders: {} as IncomingHttpHeaders,
+        dpopAlgorithms: null as string[] | null,
         advertisedIssuer: null as string | null,
         introspection: { active: true, sub: 'user-1', role: 'admin', session_version: 3 } as unknown,
         introspectionStatus: 200,
@@ -175,8 +182,8 @@ export async function startFakeIdp(): Promise<FakeIdp> {
     const server: Server = createServer((req, res) => {
         void (async () => {
             const url = new URL(req.url || '/', issuer || 'http://127.0.0.1');
-            const json = (status: number, body: unknown) => {
-                res.writeHead(status, { 'Content-Type': 'application/json' });
+            const json = (status: number, body: unknown, headers: Record<string, string> = {}) => {
+                res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
                 res.end(JSON.stringify(body));
             };
 
@@ -194,6 +201,7 @@ export async function startFakeIdp(): Promise<FakeIdp> {
                     response_types_supported: ['code'],
                     id_token_signing_alg_values_supported: ['RS256'],
                     code_challenge_methods_supported: ['S256'],
+                    ...(state.dpopAlgorithms ? { dpop_signing_alg_values_supported: state.dpopAlgorithms } : {}),
                 });
             }
 
@@ -211,8 +219,8 @@ export async function startFakeIdp(): Promise<FakeIdp> {
                 state.tokenRequests.push(params);
 
                 if (state.tokenHandler) {
-                    const result = await state.tokenHandler(params);
-                    return json(result.status ?? 200, result.body);
+                    const result = await state.tokenHandler(params, req.headers);
+                    return json(result.status ?? 200, result.body, result.headers);
                 }
 
                 return json(200, {
@@ -295,6 +303,7 @@ export async function startFakeIdp(): Promise<FakeIdp> {
             }
 
             if (url.pathname === '/api/userinfo') {
+                state.userinfoHeaders = req.headers;
                 return json(state.userinfoStatus, state.userinfo);
             }
 
@@ -312,6 +321,8 @@ export async function startFakeIdp(): Promise<FakeIdp> {
         get tokenRequests() { return state.tokenRequests; },
         setTokenHandler(handler) { state.tokenHandler = handler; },
         setUserinfo(body, status = 200) { state.userinfo = body; state.userinfoStatus = status; },
+        get userinfoHeaders() { return state.userinfoHeaders; },
+        setDpopAlgorithms(value) { state.dpopAlgorithms = value; },
         setAdvertisedIssuer(value) { state.advertisedIssuer = value; },
         setIntrospection(body, options = {}) {
             state.introspection = body;

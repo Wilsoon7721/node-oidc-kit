@@ -245,3 +245,13 @@ export class DeviceFlowError extends AuthError {
     this.name = "DeviceFlowError";
   }
 }
+
+/**
+ * Thrown when a DPoP (RFC 9449) proof is refused, a key-bound token is used without its key, or the provider does not support DPoP.
+ */
+export class DpopError extends AuthError {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, "DPOP_FAILED", options);
+    this.name = "DpopError";
+  }
+}
