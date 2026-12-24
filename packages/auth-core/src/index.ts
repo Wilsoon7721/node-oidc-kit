@@ -1,13 +1,14 @@
 import { AuthenticationChallenge, readAuthenticationChallenge } from "./challenge";
 import { readClaimList } from "./claims";
 import { AuthorizeDeviceOptions, DEVICE_GRANT_TYPE, DeviceAuthorization, DeviceAuthorizationOptions, DeviceGrantResult } from "./device";
-import { AuthError, AuthorizationDeniedError, AuthorizationExpiredError, AuthorizationResponseError, ClaimValidationError, DeviceFlowError, DiscoveryError, IssuerMismatchError, LogoutError, MachineTokenNotAllowedError, NonceMismatchError, NotAMachineTokenError, NoTokenError, StateMismatchError, StorageUnavailableError, TokenExchangeError, TokenRefreshError, TokenVerificationError, UserInfoError } from "./errors";
+import { boundKeyOf, createDpopProof, DpopKey, generateDpopKey, verifyDpopProof } from "./dpop";
+import { AuthError, AuthorizationDeniedError, AuthorizationExpiredError, AuthorizationResponseError, ClaimValidationError, DeviceFlowError, DiscoveryError, DpopError, IssuerMismatchError, LogoutError, MachineTokenNotAllowedError, NonceMismatchError, NotAMachineTokenError, NoTokenError, StateMismatchError, StorageUnavailableError, TokenExchangeError, TokenRefreshError, TokenVerificationError, UserInfoError } from "./errors";
 import { CreateEscalationOptions, ESCALATION_TOKEN_TYPE, EscalationRequest, EscalationResult, ReauthorizeOptions, VerifiedEscalation } from "./escalation";
 import { decodeTokenPayloadUnsafe, RemoteKeySet, verifyCompactJwt } from "./jwt";
 import { LiveAccess, ProfileContext, ProfileExtensions, ProfileUserOf, ProviderProfile } from "./profile";
 import { ACCESS_DENIED, AUTHORIZATION_PENDING, EXPIRED_TOKEN, PollStep, pollUntilResolved, SLOW_DOWN } from "./polling";
 import { AuthStorage, BrowserStorage, DEFAULT_STORAGE_PREFIX, isUsableStorage, StorageKeys, storageKeysFor, UnavailableStorage } from "./storage";
-import { AccessTokenClaims, AuthConfig, AuthenticatedUser, AuthorizeRequest, AuthorizeUrlOptions, CallbackResult, DiscoveryDocument, HandleCallbackOptions, IntrospectionResponse, MachineClient, PlatformSessionOptions, ProfileUser, SilentAuthorizeOptions, TokenResponse, TokenUse, UnverifiedUser, VerifyAccessTokenOptions, VerifyIdTokenOptions } from "./types";
+import { AccessTokenClaims, AuthConfig, AuthenticatedUser, AuthorizeRequest, AuthorizeUrlOptions, CallbackResult, DiscoveryDocument, HandleCallbackOptions, IntrospectionResponse, MachineClient, PlatformSessionOptions, ProfileUser, SilentAuthorizeOptions, TokenResponse, TokenUse, UnverifiedUser, VerifyAccessTokenOptions, VerifyIdTokenOptions, VerifyRequestOptions } from "./types";
 import { generateNonce, generatePKCE, generateState, normalizeIssuer, timingSafeEqual } from "./utils";
 
 /**
@@ -104,6 +105,9 @@ export class AuthClient {
   private profile?: ProviderProfile<string, object>;
   private context?: ProfileContext;
   private extensions: Record<string, unknown> = {};
+  private dpopKeyPromise?: Promise<DpopKey>;
+  /** The latest `DPoP-Nonce` from each origin (RFC 9449 §8). */
+  private dpopNonces = new Map<string, string>();
 
   /** The names this client stores its tokens and transient values under, from `storagePrefix` or the profile. */
   public readonly storageKeys: Readonly<StorageKeys>;
@@ -197,6 +201,89 @@ export class AuthClient {
     if (secret && !headers.has("Authorization")) headers.set("Authorization", `Basic ${encodeBasic(this.config.clientId, secret)}`);
     if (!headers.has("Accept")) headers.set("Accept", "application/json");
     return fetch(url, { ...init, headers });
+  }
+
+  /** The configured DPoP key, made or loaded once, or `undefined` when DPoP is off. */
+  private dpopKey(): Promise<DpopKey> | undefined {
+    const configured = this.config.dpop;
+    if (!configured) return undefined;
+
+    if (!this.dpopKeyPromise) {
+      const key = Promise.resolve(configured === true ? generateDpopKey() : typeof configured === "function" ? configured() : configured);
+      this.dpopKeyPromise = key;
+      // A key store that was briefly unavailable should not disable the client for good.
+      key.catch(() => (this.dpopKeyPromise = undefined));
+    }
+    return this.dpopKeyPromise;
+  }
+
+  /** Sends a request with a DPoP proof, once more if the server answers with a nonce to include. */
+  private async dpopFetch(key: DpopKey, url: string, init: RequestInit, accessToken?: string): Promise<Response> {
+    const { origin } = new URL(url);
+
+    const send = async () => {
+      const headers = new Headers(init.headers);
+      headers.set("DPoP", await createDpopProof(key, { method: init.method ?? "GET", url, accessToken, nonce: this.dpopNonces.get(origin) }));
+      if (accessToken) headers.set("Authorization", `DPoP ${accessToken}`);
+
+      const response = await fetch(url, { ...init, headers });
+      const nonce = response.headers.get("dpop-nonce");
+      if (nonce) this.dpopNonces.set(origin, nonce);
+      return { response, nonce };
+    };
+
+    const { response, nonce } = await send();
+    const replayable = !(typeof ReadableStream !== "undefined" && init.body instanceof ReadableStream);
+    if (!nonce || !replayable || (response.status !== 400 && response.status !== 401)) return response;
+
+    // The token endpoint names the error in its body, a resource server in its challenge.
+    const wantsNonce = accessToken ? (response.headers.get("www-authenticate") ?? "").includes("use_dpop_nonce") : ((await response.clone().json().catch(() => null)) as { error?: unknown } | null)?.error === "use_dpop_nonce";
+    return wantsNonce ? (await send()).response : response;
+  }
+
+  /** Posts to the token endpoint, with a DPoP proof when the client is configured for it. */
+  private async tokenRequest(body: URLSearchParams, init: RequestInit = {}): Promise<Response> {
+    const { token_endpoint, dpop_signing_alg_values_supported } = await this.getEndpoints();
+    const request: RequestInit = { ...init, method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", ...(init.headers as Record<string, string> | undefined) }, body };
+
+    const key = await this.dpopKey();
+    if (!key) return fetch(token_endpoint, request);
+
+    // Checked before a code or refresh token is spent on tokens that would come back unbound.
+    if (!dpop_signing_alg_values_supported?.includes("ES256")) throw new DpopError("`dpop` is configured, but the identity provider does not advertise DPoP support for ES256.");
+    return this.dpopFetch(key, token_endpoint, request);
+  }
+
+  /** @throws {DpopError} If DPoP was asked for and the provider issued a bearer token anyway. */
+  private assertBound(tokens: TokenResponse): TokenResponse {
+    if (this.config.dpop && tokens.token_type?.toLowerCase() !== "dpop") throw new DpopError("The identity provider ignored the DPoP proof and issued a bearer token.");
+    return tokens;
+  }
+
+  /**
+   * Calls an API with an access token, the way that token has to be presented: with a DPoP proof when it is bound to this client's key, as a bearer token otherwise.
+   *
+   * @throws {DpopError} If the token is bound to a key this client does not hold.
+   */
+  public async fetchWithToken(accessToken: string, url: string | URL, init: RequestInit = {}): Promise<Response> {
+    if (!asString(accessToken)) throw new NoTokenError("No access token was provided.");
+
+    const key = await this.dpopKey();
+    let bound: string | undefined;
+    try {
+      bound = boundKeyOf(decodeTokenPayloadUnsafe(accessToken));
+    } catch {
+      // An opaque token does not say, so go by the configuration.
+      bound = key?.thumbprint;
+    }
+
+    if (!bound) {
+      const headers = new Headers(init.headers);
+      headers.set("Authorization", `Bearer ${accessToken}`);
+      return fetch(url, { ...init, headers });
+    }
+    if (bound !== key?.thumbprint) throw new DpopError("This access token is bound to a DPoP key this client does not hold. Pass the key it was issued with as `dpop`.");
+    return this.dpopFetch(key, url.toString(), init, accessToken);
   }
 
   /** The access token audience: the config's, else the profile's default. */
@@ -426,7 +513,7 @@ export class AuthClient {
 
     let claims: AccessTokenClaims;
     try {
-      claims = await this.verifyAccessToken(accessToken as string);
+      claims = await this.verifyAccessToken(accessToken as string, { allowUnprovenDpop: true });
     } catch (error) {
       warnOnce("access-token-grants", `The session's access token did not verify against \`apiAudience\`, so its roles and permissions were not read (${error instanceof Error ? error.message : String(error)}).`);
       return user;
@@ -692,17 +779,11 @@ export class AuthClient {
 
     if (this.config.clientSecret) params.append("client_secret", this.config.clientSecret);
 
-    const { token_endpoint } = await this.getEndpoints();
-    const response = await fetch(token_endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: params,
-      credentials: "include",
-    });
+    const response = await this.tokenRequest(params, { credentials: "include" });
 
     if (!response.ok) throw new TokenExchangeError(await this.readErrorBody(response));
 
-    return this.readTokenResponse(response, new TokenExchangeError("The token endpoint returned no access token."));
+    return this.assertBound(await this.readTokenResponse(response, new TokenExchangeError("The token endpoint returned no access token.")));
   }
 
   /**
@@ -719,10 +800,7 @@ export class AuthClient {
     this.assertNotIdToken(accessToken);
 
     const { userinfo_endpoint } = await this.getEndpoints();
-    const response = await fetch(userinfo_endpoint, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      credentials: "include",
-    });
+    const response = await this.fetchWithToken(accessToken, userinfo_endpoint, { credentials: "include" });
 
     if (!response.ok) throw new UserInfoError();
 
@@ -806,17 +884,11 @@ export class AuthClient {
       params.append("client_secret", this.config.clientSecret);
     }
 
-    const { token_endpoint } = await this.getEndpoints();
-    const response = await fetch(token_endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: params,
-      credentials: "include",
-    });
+    const response = await this.tokenRequest(params, { credentials: "include" });
 
     if (!response.ok) throw new TokenRefreshError(await this.readErrorBody(response));
 
-    const tokens = await this.readTokenResponse(response, new TokenRefreshError("The token endpoint returned no access token."));
+    const tokens = this.assertBound(await this.readTokenResponse(response, new TokenRefreshError("The token endpoint returned no access token.")));
 
     const persist = options.persist ?? (this.hasStorage() && this.readStorage(this.storageKeys.tokens) !== null);
     if (persist) this.saveTokens(tokens);
@@ -890,6 +962,7 @@ export class AuthClient {
    * @returns The verified access token claims.
    * @throws {ClaimValidationError} If no audience was configured, or a required scope is missing.
    * @throws {MachineTokenNotAllowedError} If a machine token arrives and `allowMachineTokens` is not set.
+   * @throws {DpopError} If the token is bound to a DPoP key and `options.dpop` does not prove possession of it.
    * @throws {TokenVerificationError} If the signature, algorithm, issuer, audience or expiry fails.
    */
   public async verifyAccessToken(accessToken: string, options: VerifyAccessTokenOptions = {}): Promise<AccessTokenClaims> {
@@ -907,6 +980,8 @@ export class AuthClient {
       audienceFallback: this.audienceHook(),
       clockTolerance: this.clockTolerance(),
     })) as Record<string, unknown>;
+
+    await this.checkTokenBinding(accessToken, claims, options);
 
     const subject = asString(claims.sub);
     if (!subject) throw new ClaimValidationError("The access token is missing the `sub` claim.");
@@ -942,6 +1017,40 @@ export class AuthClient {
     };
   }
 
+  /** A bound token without its proof is a stolen token as far as anyone can tell, so it is refused (RFC 9449 §7.1). */
+  private async checkTokenBinding(accessToken: string, claims: Record<string, unknown>, options: VerifyAccessTokenOptions): Promise<void> {
+    const bound = boundKeyOf(claims);
+    if (options.dpop) {
+      if (!bound) throw new DpopError("A DPoP proof was presented with an access token that is not bound to a key.");
+      const { proof, ...target } = options.dpop;
+      if ((await verifyDpopProof(proof, { ...target, accessToken })) !== bound) throw new DpopError("The DPoP proof is not from the key the access token is bound to.");
+    } else if (bound && !options.allowUnprovenDpop) {
+      throw new DpopError("This access token is bound to a DPoP key and was presented without a proof. Use verifyRequest(), which checks both.");
+    }
+  }
+
+  /**
+   * Verifies the access token on an incoming API request, whether it is a bearer token or bound to a DPoP key.
+   *
+   * ```ts
+   * const claims = await client.verifyRequest(request, { requiredScopes: ["openid"] });
+   * ```
+   *
+   * @throws {NoTokenError} If the request carries no access token.
+   * @throws {DpopError} If a bound token arrives without a valid proof from its own key.
+   */
+  public async verifyRequest(request: Pick<Request, "headers" | "method" | "url">, options: VerifyRequestOptions = {}): Promise<AccessTokenClaims> {
+    const { url, isReplay, maxAgeSeconds, ...verify } = options;
+    const [, scheme, token] = /^(Bearer|DPoP)\s+(\S+)$/i.exec(request.headers.get("authorization")?.trim() ?? "") ?? [];
+    if (!token) throw new NoTokenError("The request carries no access token.");
+
+    if (scheme.toLowerCase() === "bearer") return this.verifyAccessToken(token, verify);
+
+    const proof = request.headers.get("dpop");
+    if (!proof) throw new DpopError("The request uses the DPoP scheme without a DPoP proof.");
+    return this.verifyAccessToken(token, { ...verify, dpop: { proof, method: request.method, url: url ?? request.url, isReplay, maxAgeSeconds } });
+  }
+
   /**
    * Verifies a **machine** access token - one obtained through the `client_credentials` grant, where a server authenticated as itself and no user was involved.
    *
@@ -958,7 +1067,7 @@ export class AuthClient {
    * @throws {ClaimValidationError} If no audience was configured, or a claim is unusable.
    * @throws {TokenVerificationError} If the signature, algorithm, issuer, audience or expiry fails.
    */
-  public async verifyMachineToken(accessToken: string, options: Pick<VerifyAccessTokenOptions, "audience"> = {}): Promise<MachineClient> {
+  public async verifyMachineToken(accessToken: string, options: Pick<VerifyAccessTokenOptions, "audience" | "dpop"> = {}): Promise<MachineClient> {
     const claims = await this.verifyAccessToken(accessToken, { ...options, allowMachineTokens: true });
 
     if (claims.tokenUse !== "client") throw new NotAMachineTokenError();
@@ -1236,19 +1345,17 @@ export class AuthClient {
    * @throws {DeviceFlowError} If the code was already redeemed, or the client may not use the grant.
    */
   public async pollDeviceToken(authorization: Pick<DeviceAuthorization, "deviceCode" | "interval">): Promise<PollStep<TokenResponse>> {
-    const { token_endpoint } = await this.getEndpoints();
     const secret = asString(this.config.clientSecret);
 
-    const response = await fetch(token_endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-      body: new URLSearchParams({
+    const response = await this.tokenRequest(
+      new URLSearchParams({
         grant_type: DEVICE_GRANT_TYPE,
         device_code: authorization.deviceCode,
         client_id: this.config.clientId,
         ...(secret ? { client_secret: secret } : {}),
       }),
-    });
+      { headers: { Accept: "application/json" } },
+    );
 
     const body = await response.json().catch(() => null);
     if (!isRecord(body)) throw new DeviceFlowError(`The token endpoint returned an unreadable response (status ${response.status}).`);
@@ -1272,7 +1379,7 @@ export class AuthClient {
     }
 
     if (!asString(body.access_token)) throw new DeviceFlowError("The token endpoint returned no access token.");
-    return { state: "done", value: body as unknown as TokenResponse };
+    return { state: "done", value: this.assertBound(body as unknown as TokenResponse) };
   }
 
   /**
@@ -1449,6 +1556,7 @@ export * from "./amr";
 export * from "./challenge";
 export * from "./claims";
 export * from "./device";
+export * from "./dpop";
 export * from "./errors";
 export * from "./escalation";
 export { ALLOWED_ALGORITHMS, decodeTokenHeaderUnsafe, decodeTokenPayloadUnsafe, splitJwt } from "./jwt";

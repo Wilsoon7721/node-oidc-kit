@@ -275,7 +275,7 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
           await sharedClient.verifyIdToken(current.id_token);
         } else if (options.apiAudience) {
           // No policy to enforce, so just verify
-          await sharedClient.verifyAccessToken(current.access_token);
+          await sharedClient.verifyAccessToken(current.access_token, { allowUnprovenDpop: true });
         } else {
           throw new Error("cannot verify a sibling service session without `apiAudience`");
         }

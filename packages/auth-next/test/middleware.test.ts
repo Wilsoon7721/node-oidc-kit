@@ -56,6 +56,12 @@ describe('createAuthMiddleware', () => {
         expect(response.headers.get('x-middleware-next')).toBe('1');
     });
 
+    it('lets through a session whose own access token is bound to a DPoP key', async () => {
+        const response = await middlewareFor({ apiAudience: API_AUDIENCE })(requestWith({ access_token: await idp.mintAccessToken({ cnf: { jkt: 'key' } }) }));
+
+        expect(response.headers.get('x-middleware-next')).toBe('1');
+    });
+
     it('redirects to the login path with no cookie', async () => {
         const response = await middlewareFor()(requestWith());
 

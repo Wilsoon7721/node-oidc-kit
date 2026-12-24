@@ -20,6 +20,8 @@ export interface AuthProviderProps {
   rolesClaim?: AuthConfig["rolesClaim"];
   /** Where permissions live in the ID token, as on `AuthConfig`. */
   permissionsClaim?: AuthConfig["permissionsClaim"];
+  /** Binds tokens to a key, as on `AuthConfig`. `true` suits a browser: the key lives as long as the page, like the tokens. */
+  dpop?: AuthConfig["dpop"];
   /** Storage name prefix, as on `AuthConfig`. */
   storagePrefix?: string;
   /** How a page load restores the session (default `"silent"`). */
@@ -37,9 +39,9 @@ export interface AuthProviderProps {
  *
  * No refresh here: a silent restore on the next page load renews the session. Next.js apps should keep tokens server-side and use the middleware instead.
  */
-export const AuthProvider: React.FC<AuthProviderProps> = ({ clientId, issuer, redirectUri, scope, profile, rolesClaim, permissionsClaim, storagePrefix, restore = "silent", silentTimeoutMs, children }) => {
+export const AuthProvider: React.FC<AuthProviderProps> = ({ clientId, issuer, redirectUri, scope, profile, rolesClaim, permissionsClaim, storagePrefix, dpop, restore = "silent", silentTimeoutMs, children }) => {
   const scopeKey = scope ? scope.join(" ") : "";
-  const config = useMemo<AuthConfig>(() => ({ clientId, issuer, redirectUri, scope: scopeKey ? scopeKey.split(" ") : undefined, profile, rolesClaim, permissionsClaim, storagePrefix }), [clientId, issuer, redirectUri, scopeKey, profile, rolesClaim, permissionsClaim, storagePrefix]);
+  const config = useMemo<AuthConfig>(() => ({ clientId, issuer, redirectUri, scope: scopeKey ? scopeKey.split(" ") : undefined, profile, rolesClaim, permissionsClaim, storagePrefix, dpop }), [clientId, issuer, redirectUri, scopeKey, profile, rolesClaim, permissionsClaim, storagePrefix, dpop]);
 
   // sessionStorage, not localStorage: `state`, `nonce` and the PKCE verifier are single-use
   // values scoped to one login attempt in one tab.

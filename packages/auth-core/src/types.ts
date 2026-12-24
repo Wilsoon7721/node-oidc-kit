@@ -1,4 +1,5 @@
 import type { ClaimSelector } from "./claims";
+import type { DpopKey, VerifyDpopProofOptions } from "./dpop";
 import type { ProviderProfile } from "./profile";
 
 /**
@@ -112,6 +113,13 @@ export interface AuthConfig {
   storagePrefix?: string;
   /** The provider profile: claim mapping, storage names and provider-specific functions. See `createAuthClient`. */
   profile?: ProviderProfile<string, object>;
+  /**
+   * Binds tokens to a key this client holds (DPoP, RFC 9449), so a copied token is useless without it.
+   *
+   * `true` makes a key that lives as long as the client, which suits a browser tab. Anything that keeps tokens longer, or shares them between server instances, has to pass the same key every time.
+   * The provider must advertise `dpop_signing_alg_values_supported`, or requests for tokens throw a `DpopError`.
+   */
+  dpop?: boolean | DpopKey | (() => DpopKey | Promise<DpopKey>);
 }
 
 /** Tuning options for the remote JWKS used to verify token signatures. */
@@ -160,6 +168,8 @@ export interface DiscoveryDocument {
   scopes_supported?: string[];
   /** PKCE challenge methods the provider advertises. */
   code_challenge_methods_supported?: string[];
+  /** DPoP proof algorithms the provider accepts. Absent when it does not support DPoP. */
+  dpop_signing_alg_values_supported?: string[];
 }
 
 /** A successful token endpoint response, as returned by a code exchange or a refresh. */
@@ -172,7 +182,7 @@ export interface TokenResponse {
   refresh_token?: string;
   /** The number of seconds until the access token expires. */
   expires_in?: number;
-  /** The type of token (usually "Bearer"). */
+  /** The type of token: "Bearer", or "DPoP" when it is bound to a key. */
   token_type?: string;
   /** The actual scopes granted by the server. */
   scope?: string;
@@ -438,6 +448,21 @@ export interface VerifyAccessTokenOptions {
    * Turn it on only where the caller genuinely handles both and separate it based on {@link AccessTokenClaims.tokenUse} when it does.
    */
   allowMachineTokens?: boolean;
+  /**
+   * The request's `DPoP` header and what it has to match. Prefer {@link AuthClient.verifyRequest}, which fills this in.
+   */
+  dpop?: { proof: string } & Omit<VerifyDpopProofOptions, "accessToken">;
+  /**
+   * Accept a key-bound token without a proof (default `false`).
+   * Only for a token read from your own session store. Setting it on tokens that arrive in requests turns bound tokens back into bearer tokens.
+   */
+  allowUnprovenDpop?: boolean;
+}
+
+/** Options for {@link AuthClient.verifyRequest}. */
+export interface VerifyRequestOptions extends Omit<VerifyAccessTokenOptions, "dpop" | "allowUnprovenDpop">, Pick<VerifyDpopProofOptions, "isReplay" | "maxAgeSeconds"> {
+  /** The URL the caller used, when a proxy makes `request.url` something else. */
+  url?: string | URL;
 }
 
 /** Options for {@link AuthClient.verifyPlatformSession}. */
